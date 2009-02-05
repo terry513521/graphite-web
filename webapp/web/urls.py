@@ -22,6 +22,7 @@ urlpatterns = patterns('',
   ('^composer/?', include('web.composer.urls')),
   ('^browser/?', include('web.browser.urls')),
   ('^account/?', include('web.account.urls')),
+  ('^whitelist/?', include('web.whitelist.urls')),
   ('^content/(?P<path>.*)$', 'django.views.static.serve', {'document_root' : settings.CONTENT_DIR}),
   ('', include('web.browser.urls')),
 )
