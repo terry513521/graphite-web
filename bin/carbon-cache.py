@@ -17,7 +17,7 @@ import sys
 import os
 import optparse
 import atexit
-from os.path import basename, dirname, exists, join
+from os.path import basename, dirname, exists, join, isdir
 
 program = basename(sys.argv[0])
 major, minor = sys.version_info[:2]
@@ -40,7 +40,7 @@ from twisted.internet import reactor
 BIN_DIR = dirname(__file__)
 ROOT_DIR = dirname(BIN_DIR)
 STORAGE_DIR = join(ROOT_DIR, 'storage')
-LOG_DIR = join(STORAGE_DIR, 'logs')
+LOG_DIR = join(STORAGE_DIR, 'log')
 CONF_DIR = join(ROOT_DIR, 'conf')
 LIB_DIR = join(ROOT_DIR, 'lib')
 
@@ -50,7 +50,7 @@ sys.path.insert(0, LIB_DIR)
 # Import application components
 from carbon.conf import settings
 from carbon.log import logToStdout, logToDir
-from carbon.listeners import MetricLineReceiver, CacheQueryHandler, startListener
+from carbon.listeners import MetricLineReceiver, MetricPickleReceiver, CacheQueryHandler, startListener
 from carbon.writer import startWriter
 from carbon.instrumentation import recorder
 
@@ -59,7 +59,7 @@ from carbon.instrumentation import recorder
 parser = optparse.OptionParser(usage='%prog [options] <start|stop|status>')
 parser.add_option('--debug', action='store_true', help='Run in the foreground, log to stdout')
 parser.add_option('--profile', help='Record performance profile data to the given file')
-parser.add_option('--pidfile', default=join(STORAGE_DIR, '%s.pid' % program), help='Write pid to the given file')
+parser.add_option('--pidfile', default=join(STORAGE_DIR, '%s.pid' % program.split('.')[0]), help='Write pid to the given file')
 parser.add_option('--config', default=join(CONF_DIR, 'carbon.conf'), help='Use the given config file')
 parser.add_option('--logdir', default=LOG_DIR, help="Write logs in the given directory")
 
@@ -112,13 +112,17 @@ elif action == 'status':
 
 
 # Read config (we want failures to occur before daemonizing)
-settings.readFrom(options.config)
+settings.readFrom(options.config, 'cache')
 
 
 # --debug
 if options.debug:
   logToStdout()
 else:
+  if not isdir(options.logdir):
+    print "Invalid logging directory: %s" % options.logdir
+    raise SystemExit(1)
+
   from carbon.util import daemonize
   daemonize()
   logToDir(options.logdir)
@@ -135,7 +139,8 @@ else:
 
 
 # Configure application components
-startListener(settings.METRIC_RECEIVER_INTERFACE, settings.METRIC_RECEIVER_PORT, MetricLineReceiver)
+startListener(settings.LINE_RECEIVER_INTERFACE, settings.LINE_RECEIVER_PORT, MetricLineReceiver)
+startListener(settings.PICKLE_RECEIVER_INTERFACE, settings.PICKLE_RECEIVER_PORT, MetricPickleReceiver)
 startListener(settings.CACHE_QUERY_INTERFACE, settings.CACHE_QUERY_PORT, CacheQueryHandler)
 startWriter()
 recorder.start(60)
